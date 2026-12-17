@@ -1,5 +1,6 @@
 import XCTest
 @testable import ASimpleFlowKit
+import ASimpleFlowKitTesting
 
 // The README's example: preconditions shared by many flows, each of which may detour into a sheet.
 
@@ -77,7 +78,7 @@ private struct EnsurePages: RequirementAction {
 @MainActor
 final class RequirementActionTests: XCTestCase {
     private var navigator: NavigationCoordinator<TestDestination>!
-    private var host: FakeModalHost!
+    private var host: FakeModalHost<TestDestination>!
     private var account: Account!
     private var presentedErrors: [any Error] = []
 

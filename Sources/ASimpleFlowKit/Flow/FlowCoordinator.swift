@@ -59,6 +59,14 @@ public final class FlowCoordinator<Context> {
         logger.log("FlowCoordinator: Prioritized action '\(action.name)'. Queue size: \(actionQueue.count)")
     }
 
+    /// Puts several actions at the front of the queue, in the order given, to run right after the current one: an
+    /// action that finds the flow must go back a few steps (a refusal that sends it back through a requirement and
+    /// the step that was refused) names them in the order they will run.
+    public func prioritize(_ actions: [any Action<Context>]) {
+        actionQueue.insert(contentsOf: actions, at: 0)
+        logger.log("FlowCoordinator: Prioritized \(actions.count) actions. Queue size: \(actionQueue.count)")
+    }
+
     /// Returns once the queue has run dry or the flow has stopped.
     public func waitUntilFinished() async {
         while isProcessing, let processingTask {

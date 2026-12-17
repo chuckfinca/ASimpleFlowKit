@@ -102,8 +102,17 @@ flow.enqueue([EnsureConsent(...), EnsurePages(...), RegisterUpload(api: api), Up
 ```
 
 Nothing needs to keep the flow: it lives until its queue is done. `await flow.waitUntilFinished()` if
-you want to know when. Inside an action, `coordinator.prioritize(_:)` runs an action next and
-`coordinator.enqueue(_:)` adds one to the end.
+you want to know when. Inside an action, `coordinator.prioritize(_:)` runs an action next (or, given an
+array, several, in that order) and `coordinator.enqueue(_:)` adds one to the end.
+
+A step that finds the flow must go back, such as an upload the server refuses for want of credits, puts the
+requirement and itself in front again:
+
+```swift
+case .notEnoughPages(let shortfall):
+    coordinator.context.shortfall = shortfall
+    coordinator.prioritize([ensurePages, self])   // EnsurePages, then this step again, then the rest
+```
 
 ### Requirements that detour through a sheet
 
@@ -206,3 +215,23 @@ tested; the tests stand in for it with `FakeModalHost`, which reports a dismissa
 after the stack changes, as SwiftUI's `onDismiss` does after the animation, and records any presentation
 made while a dismissal is still in flight (what SwiftUI drops). What that proves is the kit's ordering,
 not SwiftUI's behaviour.
+
+### Testing an app's flows
+
+`FakeModalHost` is a product of its own, **`ASimpleFlowKitTesting`**, so an app's unit tests can run its real
+actions against it. Add it to the test target only (XcodeGen: `- package: ASimpleFlowKit` with
+`product: ASimpleFlowKitTesting`), then:
+
+```swift
+let navigator = NavigationCoordinator<AppDestination>()
+let host = FakeModalHost(navigator)
+host.person = { destination in
+    if case .consent(let answer) = destination { answer(true) }   // plays the person at the screen
+}
+await flow.transcribe(bundle).waitUntilFinished()
+XCTAssertEqual(host.presentedIDs, ["consent"])
+XCTAssertEqual(host.presentationsDuringDismissal, [])
+```
+
+The piano app's `TranscribeFlowTests` do this (consent declined, the Mac's sign-in, buying pages twice
+before a scan is covered, a refusal at the upload going back through the pages requirement).

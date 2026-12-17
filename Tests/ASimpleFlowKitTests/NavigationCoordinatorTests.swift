@@ -1,10 +1,11 @@
 import XCTest
 @testable import ASimpleFlowKit
+import ASimpleFlowKitTesting
 
 @MainActor
 final class NavigationCoordinatorTests: XCTestCase {
     private var navigator: NavigationCoordinator<TestDestination>!
-    private var host: FakeModalHost!
+    private var host: FakeModalHost<TestDestination>!
 
     override func setUp() async throws {
         navigator = NavigationCoordinator()

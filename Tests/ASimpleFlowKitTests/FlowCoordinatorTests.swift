@@ -1,5 +1,6 @@
 import XCTest
 @testable import ASimpleFlowKit
+import ASimpleFlowKitTesting
 
 private struct Record: Action {
     let name: String
@@ -72,6 +73,16 @@ final class FlowCoordinatorTests: XCTestCase {
         flow.enqueue([Record(name: "A"), Prioritizing(), Record(name: "B")])
         await flow.waitUntilFinished()
         XCTAssertEqual(flow.context, ["A", "Prioritizing", "Prioritized", "B"])
+    }
+
+    func testSeveralPrioritizedActionsRunNextInTheOrderGiven() async {
+        let flow = makeFlow()
+        flow.enqueue([
+            ClosureAction("GoBack") { $0.prioritize([Record(name: "Again 1"), Record(name: "Again 2")]) },
+            Record(name: "B"),
+        ])
+        await flow.waitUntilFinished()
+        XCTAssertEqual(flow.context, ["Again 1", "Again 2", "B"])
     }
 
     func testActionsShareTypedContext() async {
