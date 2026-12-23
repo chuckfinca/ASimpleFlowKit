@@ -15,8 +15,7 @@ public struct DismissAction<Context, Destination: PresentableDestination>: Actio
     }
 }
 
-/// A step written inline, for one-off work such as ContactCapture's `SignalCompletionAction`
-/// (`ClosureAction("SignalCompletion") { _ in subject.send() }`).
+/// A step written inline: `ClosureAction("SignalCompletion") { _ in subject.send() }`.
 @MainActor
 public struct ClosureAction<Context>: Action {
     public let name: String

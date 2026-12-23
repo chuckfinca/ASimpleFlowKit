@@ -87,8 +87,7 @@ public final class NavigationCoordinator<Destination: PresentableDestination>: O
 
     /// Presents a modal and waits for the person's answer in it.
     ///
-    /// `makeDestination` receives `finish`; the modal calls it with its answer (as ContactCapture's views
-    /// call `onComplete`). The navigator then dismisses the modal and returns the answer once it has gone,
+    /// `makeDestination` receives `finish`; the modal calls it with its answer. The navigator then dismisses the modal and returns the answer once it has gone,
     /// so the flow's next step can present straight away. If the modal goes without an answer (swiped
     /// away, dismissed by a button that doesn't call `finish`, replaced), this throws `CancellationError`,
     /// which stops a flow quietly. An answer given just before or just after the modal starts going away

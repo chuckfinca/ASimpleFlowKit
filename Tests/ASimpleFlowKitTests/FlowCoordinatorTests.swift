@@ -53,7 +53,7 @@ final class FlowCoordinatorTests: XCTestCase {
     func testDoesNotRunActionsSynchronouslyInEnqueue() async {
         let flow = makeFlow()
         flow.enqueue(Record(name: "A"))
-        XCTAssertEqual(flow.context, [], "As in ContactCapture, the queue runs in a task, after enqueue returns")
+        XCTAssertEqual(flow.context, [], "The queue runs in a task, after enqueue returns")
         await flow.waitUntilFinished()
         XCTAssertEqual(flow.context, ["A"])
     }

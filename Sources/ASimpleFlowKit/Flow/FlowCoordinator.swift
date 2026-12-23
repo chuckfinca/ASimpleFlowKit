@@ -53,7 +53,7 @@ public final class FlowCoordinator<Context> {
     }
 
     /// Puts an action at the front of the queue, to run right after the current one. Meant to be called
-    /// from inside an action; on an idle flow it waits for the next `enqueue`, as in ContactCapture.
+    /// from inside an action; on an idle flow it waits for the next `enqueue`.
     public func prioritize(_ action: some Action<Context>) {
         actionQueue.insert(action, at: 0)
         logger.log("FlowCoordinator: Prioritized action '\(action.name)'. Queue size: \(actionQueue.count)")

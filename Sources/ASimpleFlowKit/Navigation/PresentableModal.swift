@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// ContactCapture's ready-made destination: any view, type-erased, with an id and a style. Use it as
+/// A ready-made destination: any view, type-erased, with an id and a style. Use it as
 /// `NavigationCoordinator<PresentableModal>` when an app doesn't want its own destination type.
 public struct PresentableModal: View, PresentableDestination, Equatable {
     public let id: String
     public let presentationStyle: PresentationStyle
+    /// Not used by the kit; carried for the app's own view.
     public let dynamicHeight: CGFloat?
     private let _view: AnyView
 
