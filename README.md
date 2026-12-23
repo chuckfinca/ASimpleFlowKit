@@ -1,7 +1,7 @@
 # ASimpleFlowKit
 
-Multi-step flows and modal navigation for SwiftUI apps, taken from ContactCapture
-(`Core/Flows/` and `UI/Coordinators/`), where they were hard to get right.
+Multi-step flows and modal navigation for SwiftUI apps: scan, then sign in, then pay, then upload, with each step
+able to stop the rest or detour through a sheet. Taken from ContactCapture, an app where they were hard to get right.
 
 - **`FlowCoordinator<Context>`** runs a queue of **`Action`s**, one at a time, sharing a typed context.
   An action that throws stops the flow: `CancellationError` quietly, any other error through your handler.
@@ -20,16 +20,13 @@ Multi-step flows and modal navigation for SwiftUI apps, taken from ContactCaptur
 
 ## Installation
 
-Checked out beside the app, as a local package. In an XcodeGen `project.yml`:
+In Xcode: File → Add Package Dependencies, then `https://github.com/chuckfinca/ASimpleFlowKit`. In a `Package.swift`:
 
-```yaml
-packages:
-  ASimpleFlowKit:
-    path: ../../ASimpleFlowKit
-targets:
-  MyApp:
-    dependencies:
-      - package: ASimpleFlowKit
+```swift
+dependencies: [
+    // Before 1.0, a minor version may change the API.
+    .package(url: "https://github.com/chuckfinca/ASimpleFlowKit", .upToNextMinor(from: "0.1.0"))
+]
 ```
 
 ## Quick start
@@ -72,10 +69,10 @@ RootView()
 
 The navigator is put in each modal's environment (`@EnvironmentObject var navigator:
 NavigationCoordinator<AppDestination>`). Add anything else the modals need inside the closure. An error
-alert on the root view can't show while a sheet is up, which is why ContactCapture also puts its error
-alert on every modal; do the same here if your error handler shows alerts.
+alert on the root view can't show while a sheet is up, so if your error handler shows alerts, put the alert on
+every modal too.
 
-If you'd rather not define a destination type, `PresentableModal` (ContactCapture's type-erased view) is a
+If you'd rather not define a destination type, `PresentableModal` (any view, type-erased) is a
 ready-made one: `NavigationCoordinator<PresentableModal>` and `.presentModalStack(navigator)`.
 
 ### A flow
@@ -154,8 +151,7 @@ replaced by another) throws `CancellationError`. An answer given just before or 
 going (a Done button that dismisses, then reports from `onDisappear`) still counts; only the first answer is
 kept. The answer type must be `Sendable`.
 
-A modal that wants to take a result without a flow waiting (ContactCapture's paywall "presenter-controlled"
-`onComplete`) still can: give it a closure of your own and `present` it.
+A modal that wants to take a result without a flow waiting still can: give it a closure of your own and `present` it.
 
 ### Dismiss, then do something
 
@@ -168,45 +164,29 @@ or, in a flow, `DismissAction(navigator)` / `await navigator.dismissAndWait()`. 
 host reports the modal has gone (`.sheet(onDismiss:)` / `.fullScreenCover(onDismiss:)`), not when the stack
 changes.
 
-## What changed from ContactCapture, and why
+## Design choices
 
-ContactCapture itself is not changed; it can move onto this package later.
+- **The context is the app's own type**, not a dictionary: a missing or mistyped value is a compile error. Use
+  `FlowCoordinator<Void>` when actions share nothing.
+- **No app types in the kit.** Actions hold their own dependencies; showing an error, cleaning up after a stop and
+  logging are handlers the app passes in (`FlowLogger` is silent by default).
+- **On an error:** show it, clear the queue, clean up. On cancel: clear the queue, clean up. On success, neither.
+- **`queueOnDismiss` keeps every closure**, in order. Keeping only the latest would leave a flow waiting forever if
+  the one replaced was about to resume it. Closures are taken out before they run, so one may queue more work.
+- **`dismissAndWait()` returns at once when nothing is presented**, rather than waiting for a later, unrelated
+  dismissal.
+- **`presentAndAwaitResult` answers exactly once**, including when the sheet is swiped away or answered twice: the
+  cases that leak or double-resume a hand-written continuation.
+- **`modalStack` can only be read from outside**, as writing it would skip awaited answers.
 
-| ContactCapture | Here | Why |
-| --- | --- | --- |
-| `FlowCoordinator(appState:)`; actions reach everything through `coordinator.appState` | `FlowCoordinator<Context>(context:logger:presentError:cleanUpAfterStopping:)`; actions hold their own dependencies (or find them in the context) | No app types in a shared kit. |
-| `contextData: [String: Any]` with `setContext(_:for: ContextKey)` / `getContext(for:)` | `coordinator.context`, a value of the app's own type | A missing or mistyped value is a compile error, not a `fatalError` at run time. Use `FlowCoordinator<Void>` when actions share nothing. |
-| `Action` with `execute(with: FlowCoordinator)` | `Action<Context>` with `execute(with: FlowCoordinator<Context>)` | Follows from the typed context. Action types are unchanged otherwise; the context type is inferred from `execute`. |
-| Error: `appState.errorCoordinator.present(error:)`; after cancel or error: `resetViewModelState()` (reads the view model out of the context and sets `isCapturing = false`) | `presentError` and `cleanUpAfterStopping` handlers, given at init | Same order as before: on error, show it, clear the queue, clean up; on cancel, clear the queue, clean up; neither on success. |
-| `Logger.log` / `print` | `FlowLogger`, injected, silent by default | No app logger in the kit. Messages are the same. |
-| `enqueue` started a new `Task` whenever `isProcessing` was false, and `processQueue` set it | `isProcessing` is set before the task starts | Two `enqueue`s in one turn could start two tasks (the second returned at once). Same visible behaviour; it lets `waitUntilFinished` track the one task. Actions still run after `enqueue` returns, never inside it. |
-| `NavigationCoordinator` over `PresentableModal` | `NavigationCoordinator<Destination: PresentableDestination>`; `PresentableModal` kept as one such destination | An app can present an enum of typed destinations and build the views in one place. |
-| `modalStack` publicly settable | `public private(set)` | Nothing outside the coordinator wrote it; writing it directly would skip awaited answers. |
-| `queueOnDismiss` kept **one** closure; a second call replaced the first | Keeps all, runs them in order | A replaced closure that was resuming a flow's continuation would hang that flow forever. |
-| `executeOnDismissalQueue` ran the closure, then cleared the slot | Takes the queued closures, clears, then runs them | A closure that queued more work for the next dismissal had it erased. |
-| `DismissAction` queued its resume and called `dismiss()` even with nothing presented | `dismissAndWait()` returns at once if the stack is empty | Otherwise the flow waited for some unrelated later dismissal. |
-| Awaiting a modal's answer by hand: `withCheckedThrowingContinuation` + `onComplete` + dismiss + resume in the dismiss completion (`ShowAuthenticationAction`) | `presentAndAwaitResult` does exactly that through the stack | One tested implementation of the pattern, including the cases that leak or double-resume a continuation when hand-written (swiped away, answered twice). |
-| `ModalPresenter` injected `AppState`, `AuthService`, `ErrorCoordinator` and the error alert into every modal | Injects only the navigator; the app's `content` closure adds the rest | No app types in the kit. |
-| No requirement actions; `EnsureAuthenticatedAction` used `prioritize(ShowAuthenticationAction())` | `RequirementAction` (check, satisfy, check again) | Many flows share preconditions that detour into a sheet; `prioritize` still works for the old shape. |
+## Limits
 
-The presenter is otherwise the same: one `.sheet` and one `.fullScreenCover`, both on the root view,
-each showing the top destination of its style; swiping a sheet away pops the stack only if that sheet is
-on top; both report dismissals to `executeOnDismissalQueue`. So, as in ContactCapture, a second sheet
-replaces the first on screen rather than stacking over it, and a sheet presented while a full-screen
-cover is up is a SwiftUI matter the kit doesn't solve.
-
-## Left out
-
-- **Measure-then-present** (`measure(view:thenPresent:)`, `completeMeasurement`, `viewWithMeasurementLogic`).
-  In ContactCapture nothing calls it and no view hosts `viewWithMeasurementLogic`, so it can't run. The
-  consent sheet that needed it sizes itself instead: `.readSize` on its content, then
-  `.presentationDetents([.height(contentHeight)])`. That is a few lines in the sheet's own view and needs
-  nothing from a coordinator.
-- **`ErrorCoordinator`** and the global error alert: app UI; pass `presentError` instead.
-- **ContactCapture's actions** (scan, save, paywall, refresh usage, update entry). `SignalCompletionAction`
-  becomes `ClosureAction("SignalCompletion") { _ in subject.send() }`.
-- **Presenting over UIKit.** ContactCapture's `ShowAuthenticationAction` presents from the top
-  `UIViewController` because the camera is a UIKit screen the SwiftUI stack can't cover. That stays app code.
+- The presenter is one `.sheet` and one `.fullScreenCover` on the root view, each showing the top destination of its
+  style. A second sheet replaces the first rather than stacking over it, and presenting a sheet while a full-screen
+  cover is up is left to SwiftUI.
+- It doesn't measure a sheet before showing it: size the sheet in its own view with
+  `.presentationDetents([.height(contentHeight)])`.
+- It doesn't present over UIKit screens; that stays app code.
 
 ## Tests
 
@@ -233,5 +213,5 @@ XCTAssertEqual(host.presentedIDs, ["consent"])
 XCTAssertEqual(host.presentationsDuringDismissal, [])
 ```
 
-The piano app's `TranscribeFlowTests` do this (consent declined, the Mac's sign-in, buying pages twice
-before a scan is covered, a refusal at the upload going back through the pages requirement).
+That covers, for example, consent declined, a purchase made twice before the balance is enough, and a refusal at the
+upload going back through a requirement.
